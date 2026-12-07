@@ -106,4 +106,14 @@ class WaterRepositoryTest {
 
         coVerify(exactly = 1) { dao.deleteById(42L) }
     }
+
+    @Test
+    fun `restoreEntry re-inserts the original entity`() = runTest {
+        val entry = WaterEntryEntity(id = 42, amountMl = 300, timestampEpochMillis = 5000L, dayKey = "2026-08-29")
+        coEvery { dao.insert(entry) } returns 42L
+
+        repository.restoreEntry(entry)
+
+        coVerify(exactly = 1) { dao.insert(entry) }
+    }
 }

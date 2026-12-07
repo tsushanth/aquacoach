@@ -9,8 +9,11 @@ import com.factory.aquacoach.data.preferences.SettingsRepository
 import com.factory.aquacoach.data.repository.WaterRepository
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +36,11 @@ class HomeViewModel(
 
     private val dayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 
+    private val _deletedEntries = MutableSharedFlow<WaterEntryEntity>(extraBufferCapacity = 1)
+
+    /** Emits each entry right after it is deleted, so the UI can offer Undo. */
+    val deletedEntries: SharedFlow<WaterEntryEntity> = _deletedEntries.asSharedFlow()
+
     val uiState: StateFlow<HomeUiState> = combine(
         waterRepository.observeEntriesForDay(dayKey),
         settingsRepository.settings,
@@ -53,7 +61,14 @@ class HomeViewModel(
         viewModelScope.launch { waterRepository.addEntry(amountMl) }
     }
 
-    fun deleteEntry(id: Long) {
-        viewModelScope.launch { waterRepository.deleteEntry(id) }
+    fun deleteEntry(entry: WaterEntryEntity) {
+        viewModelScope.launch {
+            waterRepository.deleteEntry(entry.id)
+            _deletedEntries.emit(entry)
+        }
+    }
+
+    fun undoDelete(entry: WaterEntryEntity) {
+        viewModelScope.launch { waterRepository.restoreEntry(entry) }
     }
 }

@@ -31,4 +31,9 @@ class WaterRepository(private val dao: WaterEntryDao) {
     suspend fun deleteEntry(id: Long) {
         dao.deleteById(id)
     }
+
+    /** Re-inserts a previously deleted entry, keeping its original id, timestamp and dayKey. */
+    suspend fun restoreEntry(entry: WaterEntryEntity) {
+        dao.insert(entry)
+    }
 }

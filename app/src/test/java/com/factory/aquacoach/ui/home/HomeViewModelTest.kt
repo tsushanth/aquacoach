@@ -89,16 +89,34 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `deleteEntry delegates to repository with given id`() = runTest {
+    fun `deleteEntry deletes by id and emits the deleted entry`() = runTest {
         every { waterRepository.observeEntriesForDay(any()) } returns flowOf(emptyList())
         every { settingsRepository.settings } returns flowOf(AppSettings())
         every { premiumManager.premiumState } returns flowOf(PremiumState())
         coEvery { waterRepository.deleteEntry(any()) } returns Unit
         val viewModel = createViewModel()
+        val entry = WaterEntryEntity(id = 7, amountMl = 250, timestampEpochMillis = 1_000L, dayKey = "2026-08-29")
 
-        viewModel.deleteEntry(7L)
-        advanceUntilIdle()
+        viewModel.deletedEntries.test {
+            viewModel.deleteEntry(entry)
+            assertEquals(entry, awaitItem())
+        }
 
         coVerify(exactly = 1) { waterRepository.deleteEntry(7L) }
+    }
+
+    @Test
+    fun `undoDelete re-inserts the same entity`() = runTest {
+        every { waterRepository.observeEntriesForDay(any()) } returns flowOf(emptyList())
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState())
+        coEvery { waterRepository.restoreEntry(any()) } returns Unit
+        val viewModel = createViewModel()
+        val entry = WaterEntryEntity(id = 7, amountMl = 250, timestampEpochMillis = 1_000L, dayKey = "2026-08-29")
+
+        viewModel.undoDelete(entry)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { waterRepository.restoreEntry(entry) }
     }
 }
