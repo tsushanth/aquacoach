@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -57,6 +58,10 @@ private val QUICK_ADD_AMOUNTS_ML = listOf(100, 250, 350, 500)
 @Composable
 fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshDay()
+        onPauseOrDispose { }
+    }
     val haptics = LocalHapticFeedback.current
     var showCustomDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }

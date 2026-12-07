@@ -13,8 +13,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.LocalDate
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -75,6 +77,32 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `refreshDay after midnight switches to the new day's entries and total`() = runTest {
+        val dayOne = listOf(WaterEntryEntity(id = 1, amountMl = 500, timestampEpochMillis = 1_000L, dayKey = "2026-12-07"))
+        val dayTwo = listOf(WaterEntryEntity(id = 2, amountMl = 200, timestampEpochMillis = 2_000L, dayKey = "2026-12-08"))
+        every { waterRepository.observeEntriesForDay("2026-12-07") } returns flowOf(dayOne)
+        every { waterRepository.observeEntriesForDay("2026-12-08") } returns flowOf(dayTwo)
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState())
+        var date = LocalDate.of(2026, 12, 7)
+        val viewModel = HomeViewModel(waterRepository, settingsRepository, premiumManager) { date }
+
+        viewModel.uiState.test {
+            var state = awaitItem()
+            while (state.entries != dayOne) state = awaitItem()
+            assertEquals(500, state.todayTotalMl)
+
+            date = LocalDate.of(2026, 12, 8)
+            viewModel.refreshDay()
+
+            state = awaitItem()
+            while (state.entries != dayTwo) state = awaitItem()
+            assertEquals(200, state.todayTotalMl)
+            assertEquals(date, viewModel.currentDay.value)
+        }
+    }
+
+    @Test
     fun `addWater delegates to repository with given amount`() = runTest {
         every { waterRepository.observeEntriesForDay(any()) } returns flowOf(emptyList())
         every { settingsRepository.settings } returns flowOf(AppSettings())
@@ -118,5 +146,45 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { waterRepository.restoreEntry(entry) }
+    }
+
+    @Test
+    fun `undoDelete after the day rolls over restores the entry to its original day`() = runTest {
+        val deleted = WaterEntryEntity(id = 1, amountMl = 500, timestampEpochMillis = 1_000L, dayKey = "2026-12-07")
+        val dayTwo = listOf(WaterEntryEntity(id = 2, amountMl = 200, timestampEpochMillis = 2_000L, dayKey = "2026-12-08"))
+        every { waterRepository.observeEntriesForDay("2026-12-07") } returns flowOf(listOf(deleted))
+        every { waterRepository.observeEntriesForDay("2026-12-08") } returns flowOf(dayTwo)
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState())
+        coEvery { waterRepository.deleteEntry(any()) } returns Unit
+        coEvery { waterRepository.restoreEntry(any()) } returns Unit
+        var date = LocalDate.of(2026, 12, 7)
+        val viewModel = HomeViewModel(waterRepository, settingsRepository, premiumManager) { date }
+
+        viewModel.uiState.test {
+            var state = awaitItem()
+            while (state.entries != listOf(deleted)) state = awaitItem()
+
+            // Delete on day one, then the clock passes midnight before the user taps Undo.
+            viewModel.deleteEntry(deleted)
+            runCurrent()
+            coVerify(exactly = 1) { waterRepository.deleteEntry(1L) }
+            date = LocalDate.of(2026, 12, 8)
+            viewModel.refreshDay()
+            while (state.entries != dayTwo) state = awaitItem()
+            assertEquals(200, state.todayTotalMl)
+
+            viewModel.undoDelete(deleted)
+            // runCurrent, not advanceUntilIdle: the midnight timer would keep advancing virtual time.
+            runCurrent()
+
+            // The entry goes back unchanged (same id, same dayKey), so day one is not lost
+            // and today's total is not polluted by it.
+            coVerify(exactly = 1) { waterRepository.restoreEntry(deleted) }
+            assertEquals("2026-12-07", deleted.dayKey)
+            assertEquals(dayTwo, viewModel.uiState.value.entries)
+            assertEquals(date, viewModel.currentDay.value)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }
