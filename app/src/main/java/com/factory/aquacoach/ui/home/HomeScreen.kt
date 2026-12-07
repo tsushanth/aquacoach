@@ -25,9 +25,14 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +51,7 @@ import com.factory.aquacoach.data.preferences.MeasurementUnit
 import com.factory.aquacoach.ui.components.ProBadge
 import com.factory.aquacoach.ui.components.UnitFormat
 import com.factory.aquacoach.ui.components.WaterProgressRing
+import kotlinx.coroutines.flow.collectLatest
 
 private val QUICK_ADD_AMOUNTS_ML = listOf(100, 250, 350, 500)
 
@@ -58,6 +64,18 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
     }
     val haptics = LocalHapticFeedback.current
     var showCustomDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.deletedEntries.collectLatest { entry ->
+            val result = snackbarHostState.showSnackbar(
+                message = "Entry removed",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(entry)
+        }
+    }
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -66,6 +84,7 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
         return
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -173,7 +192,7 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
             )
         } else {
             uiState.entries.forEach { entry ->
-                EntryRow(entry = entry, unit = uiState.unit, onDelete = { viewModel.deleteEntry(entry.id) })
+                EntryRow(entry = entry, unit = uiState.unit, onDelete = { viewModel.deleteEntry(entry) })
             }
         }
 
@@ -182,6 +201,13 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
             AdBanner(onRemoveAds = onUpgradeRequired)
         }
         Spacer(Modifier.height(24.dp))
+    }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(16.dp)
+    )
     }
 
     if (showCustomDialog) {
