@@ -7,11 +7,20 @@ import com.factory.aquacoach.data.local.WaterEntryEntity
 import com.factory.aquacoach.data.preferences.MeasurementUnit
 import com.factory.aquacoach.data.preferences.SettingsRepository
 import com.factory.aquacoach.data.repository.WaterRepository
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,16 +34,31 @@ data class HomeUiState(
     val isAdsRemoved: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val waterRepository: WaterRepository,
     private val settingsRepository: SettingsRepository,
-    private val premiumManager: PremiumManager
+    private val premiumManager: PremiumManager,
+    private val today: () -> LocalDate = LocalDate::now
 ) : ViewModel() {
 
-    private val dayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+    private val _currentDay = MutableStateFlow(today())
+    val currentDay: StateFlow<LocalDate> = _currentDay.asStateFlow()
+
+    // Wakes at each local midnight and refreshes the day. It only runs while uiState
+    // has subscribers, inside viewModelScope, so it is cancelled with the ViewModel.
+    private val midnightTimer = flow<LocalDate> {
+        while (true) {
+            val nextMidnight = today().plusDays(1).atStartOfDay()
+            delay(Duration.between(LocalDateTime.now(), nextMidnight).toMillis().coerceAtLeast(1_000L))
+            refreshDay()
+        }
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
-        waterRepository.observeEntriesForDay(dayKey),
+        merge(_currentDay, midnightTimer).flatMapLatest { day ->
+            waterRepository.observeEntriesForDay(day.format(DateTimeFormatter.ISO_LOCAL_DATE))
+        },
         settingsRepository.settings,
         premiumManager.premiumState
     ) { entries, settings, premium ->
@@ -48,6 +72,11 @@ class HomeViewModel(
             isAdsRemoved = premium.isAdsRemoved
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
+
+    /** Re-reads the current date; call on resume so sleep or time zone changes are picked up. */
+    fun refreshDay() {
+        _currentDay.value = today()
+    }
 
     fun addWater(amountMl: Int) {
         viewModelScope.launch { waterRepository.addEntry(amountMl) }
