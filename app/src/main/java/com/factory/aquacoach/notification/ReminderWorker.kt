@@ -4,10 +4,19 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.factory.aquacoach.data.local.AppDatabase
+import com.factory.aquacoach.data.preferences.MeasurementUnit
 import com.factory.aquacoach.data.preferences.SettingsRepository
 import com.factory.aquacoach.data.repository.WaterRepository
+import com.factory.aquacoach.ui.components.UnitFormat
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
+
+internal fun buildReminderMessage(todayTotalMl: Int, goalMl: Int, unit: MeasurementUnit): String {
+    val current = UnitFormat.display(todayTotalMl, unit)
+    val goal = UnitFormat.display(goalMl, unit)
+    val remaining = UnitFormat.display(goalMl - todayTotalMl, unit)
+    return "You're at $current of $goal today. $remaining to go — take a sip!"
+}
 
 class ReminderWorker(
     context: Context,
@@ -29,8 +38,7 @@ class ReminderWorker(
         val todayTotal = waterRepository.todayTotalMl()
         if (todayTotal >= settings.dailyGoalMl) return Result.success()
 
-        val remainingMl = settings.dailyGoalMl - todayTotal
-        val message = "You're at ${todayTotal}ml of ${settings.dailyGoalMl}ml today. $remainingMl ml to go — take a sip!"
+        val message = buildReminderMessage(todayTotal, settings.dailyGoalMl, settings.unit)
         NotificationHelper.showReminderNotification(applicationContext, message)
 
         return Result.success()
