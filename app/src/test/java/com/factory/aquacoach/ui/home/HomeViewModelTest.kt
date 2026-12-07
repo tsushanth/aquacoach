@@ -13,6 +13,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.LocalDate
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -71,6 +72,32 @@ class HomeViewModelTest {
             assertEquals(false, loaded.isLoading)
             assertEquals(true, loaded.isPremium)
             assertEquals(true, loaded.isAdsRemoved)
+        }
+    }
+
+    @Test
+    fun `refreshDay after midnight switches to the new day's entries and total`() = runTest {
+        val dayOne = listOf(WaterEntryEntity(id = 1, amountMl = 500, timestampEpochMillis = 1_000L, dayKey = "2026-12-07"))
+        val dayTwo = listOf(WaterEntryEntity(id = 2, amountMl = 200, timestampEpochMillis = 2_000L, dayKey = "2026-12-08"))
+        every { waterRepository.observeEntriesForDay("2026-12-07") } returns flowOf(dayOne)
+        every { waterRepository.observeEntriesForDay("2026-12-08") } returns flowOf(dayTwo)
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState())
+        var date = LocalDate.of(2026, 12, 7)
+        val viewModel = HomeViewModel(waterRepository, settingsRepository, premiumManager) { date }
+
+        viewModel.uiState.test {
+            var state = awaitItem()
+            while (state.entries != dayOne) state = awaitItem()
+            assertEquals(500, state.todayTotalMl)
+
+            date = LocalDate.of(2026, 12, 8)
+            viewModel.refreshDay()
+
+            state = awaitItem()
+            while (state.entries != dayTwo) state = awaitItem()
+            assertEquals(200, state.todayTotalMl)
+            assertEquals(date, viewModel.currentDay.value)
         }
     }
 
