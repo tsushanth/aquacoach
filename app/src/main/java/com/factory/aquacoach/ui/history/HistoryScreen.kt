@@ -83,6 +83,10 @@ fun HistoryScreen(viewModel: HistoryViewModel, onUpgradeRequired: () -> Unit) {
                 }
             }
         } else {
+            if (uiState.currentStreak > 0) {
+                StreakCard(streak = uiState.currentStreak)
+                Spacer(Modifier.height(12.dp))
+            }
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(uiState.dailyTotals, key = { it.dayKey }) { day ->
                     DailyHistoryRow(day = day, goalMl = uiState.goalMl, unit = uiState.unit)
@@ -92,6 +96,25 @@ fun HistoryScreen(viewModel: HistoryViewModel, onUpgradeRequired: () -> Unit) {
                 UnlockHistoryCard(onUpgradeRequired = onUpgradeRequired)
             }
         }
+    }
+}
+
+@Composable
+private fun StreakCard(streak: Int) {
+    val dayWord = if (streak == 1) "day" else "days"
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Current streak: $streak $dayWord in a row meeting your goal"
+            }
+    ) {
+        Text(
+            "$streak-day streak",
+            modifier = Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
