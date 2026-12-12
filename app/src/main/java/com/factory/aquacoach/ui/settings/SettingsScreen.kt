@@ -1,7 +1,11 @@
 package com.factory.aquacoach.ui.settings
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -33,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +45,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.factory.aquacoach.data.preferences.MeasurementUnit
 import com.factory.aquacoach.ui.components.ProBadge
 import com.factory.aquacoach.ui.components.UnitFormat
@@ -51,13 +59,26 @@ fun SettingsScreen(viewModel: SettingsViewModel, onUpgradeRequired: () -> Unit) 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.settings
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     var showGoalDialog by remember { mutableStateOf(false) }
     var showIntervalDialog by remember { mutableStateOf(false) }
     var showQuietHoursDialog by remember { mutableStateOf(false) }
 
+    var notificationsBlocked by remember { mutableStateOf(!areNotificationsEnabled(context)) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        // Re-check when returning from system settings; never re-request automatically.
+        notificationsBlocked = !areNotificationsEnabled(context)
+        onPauseOrDispose { }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* NotificationHelper re-checks the permission before posting either way */ }
+    ) { granted ->
+        permissionDenied = !granted
+        notificationsBlocked = !areNotificationsEnabled(context)
+        viewModel.setRemindersEnabled(granted)
+    }
 
     Column(
         modifier = Modifier
@@ -131,15 +152,33 @@ fun SettingsScreen(viewModel: SettingsViewModel, onUpgradeRequired: () -> Unit) 
                 checked = settings.remindersEnabled,
                 onCheckedChange = { enabled ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val needsPermission = enabled &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    if (needsPermission) {
+                        // Reminders are only enabled once the user grants the permission.
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        permissionDenied = false
+                        viewModel.setRemindersEnabled(enabled)
                     }
-                    viewModel.setRemindersEnabled(enabled)
                 },
                 modifier = Modifier.semantics {
                     contentDescription = "Gentle reminders"
                 }
             )
+        }
+        if (notificationsBlocked && (settings.remindersEnabled || permissionDenied)) {
+            Text(
+                "Notifications are blocked for AquaCoach, so reminders can't be shown. " +
+                    "Allow notifications in system settings, then turn reminders on.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = { context.startActivity(appNotificationSettingsIntent(context)) }) {
+                Text("Open notification settings")
+            }
         }
         if (settings.remindersEnabled) {
             SettingsRow(
@@ -252,6 +291,13 @@ private fun SegmentedUnitPicker(selected: MeasurementUnit, onSelect: (Measuremen
         }
     }
 }
+
+private fun areNotificationsEnabled(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+internal fun appNotificationSettingsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
 internal fun formatHour(hour: Int): String =
     LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern("h a"))
