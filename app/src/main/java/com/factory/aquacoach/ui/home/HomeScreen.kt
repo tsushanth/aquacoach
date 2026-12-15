@@ -1,5 +1,11 @@
 package com.factory.aquacoach.ui.home
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.factory.aquacoach.data.preferences.MeasurementUnit
 import com.factory.aquacoach.ui.components.ProBadge
 import com.factory.aquacoach.ui.components.UnitFormat
@@ -65,6 +73,20 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     var showCustomDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val promptPending by viewModel.notificationPromptPending.collectAsStateWithLifecycle()
+    var needsPermission by remember { mutableStateOf(needsNotificationPermission(context)) }
+    LifecycleResumeEffect(Unit) {
+        // Re-check on resume (e.g. granted in system settings); never re-request automatically.
+        needsPermission = needsNotificationPermission(context)
+        onPauseOrDispose { }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        needsPermission = needsNotificationPermission(context)
+        viewModel.onNotificationPromptAnswered(granted)
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.deletedEntries.collectLatest { entry ->
@@ -95,6 +117,14 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("AquaCoach", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
+
+        if (promptPending && needsPermission) {
+            NotificationPromptCard(
+                onAllow = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                onNotNow = { viewModel.onNotificationPromptAnswered(granted = false) }
+            )
+            Spacer(Modifier.height(24.dp))
+        }
 
         val progress = if (uiState.goalMl > 0) uiState.todayTotalMl.toFloat() / uiState.goalMl.toFloat() else 0f
         WaterProgressRing(
@@ -234,6 +264,31 @@ private fun QuickAddButton(amountMl: Int, unit: MeasurementUnit, onClick: () -> 
         Text(UnitFormat.display(amountMl, unit))
     }
 }
+
+@Composable
+private fun NotificationPromptCard(onAllow: () -> Unit, onNotNow: () -> Unit) {
+    Card(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Stay on track with reminders", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "AquaCoach can send gentle reminders to drink water. Allow notifications so they can appear.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onNotNow) { Text("Not now") }
+                TextButton(onClick = onAllow) { Text("Allow") }
+            }
+        }
+    }
+}
+
+/** True on API 33+ when POST_NOTIFICATIONS has not been granted yet. */
+internal fun needsNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun AdBanner(onRemoveAds: () -> Unit) {
