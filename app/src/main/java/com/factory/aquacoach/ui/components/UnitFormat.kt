@@ -12,4 +12,13 @@ object UnitFormat {
     }
 
     fun ozToMl(oz: Float): Int = (oz * ML_PER_OZ).let { Math.round(it) }
+
+    private val QUICK_ADD_ML = listOf(100, 250, 350, 500)
+    private val QUICK_ADD_OZ = listOf(8f, 12f, 16f, 20f).map(::ozToMl)
+
+    /** Quick-add amounts in ml, sized to round numbers in the user's chosen unit. */
+    fun quickAddAmountsMl(unit: MeasurementUnit): List<Int> = when (unit) {
+        MeasurementUnit.ML -> QUICK_ADD_ML
+        MeasurementUnit.OZ -> QUICK_ADD_OZ
+    }
 }
