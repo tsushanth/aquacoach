@@ -31,6 +31,17 @@ class SettingsRepositoryTest {
         repository.setReminderIntervalMinutes(defaults.reminderIntervalMinutes)
         repository.setQuietHoursStart(defaults.quietHoursStartHour)
         repository.setQuietHoursEnd(defaults.quietHoursEndHour)
+        repository.setNotificationPromptShown(false)
+    }
+
+    @Test
+    fun `notificationPromptShown defaults to false and persists once set`() = runTest {
+        assertEquals(false, repository.notificationPromptShown.first())
+
+        repository.setNotificationPromptShown(true)
+
+        assertEquals(true, repository.notificationPromptShown.first())
+        assertEquals(true, SettingsRepository(ApplicationProvider.getApplicationContext()).notificationPromptShown.first())
     }
 
     @Test
