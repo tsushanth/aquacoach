@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -166,6 +166,22 @@ private fun AquaCoachApp(
     }
 }
 
+/**
+ * Switches to a bottom-bar tab. Pops up to Home (the root of every tab back stack) by
+ * route rather than via graph.findStartDestination(): when the graph starts at
+ * "paywall/onboarding" the start id never matches the "paywall/{trigger}" node, so
+ * findStartDestination() threw NoSuchElementException.
+ */
+internal fun NavController.navigateToBottomTab(route: String) {
+    navigate(route) {
+        popUpTo(AquaCoachDestination.Home.route) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 private fun AquaCoachBottomBar(navController: NavHostController) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -181,13 +197,7 @@ private fun AquaCoachBottomBar(navController: NavHostController) {
                     if (!selected) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    navController.navigate(destination.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    navController.navigateToBottomTab(destination.route)
                 },
                 icon = {
                     Icon(
