@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 class HistoryViewModelTest {
 
@@ -33,9 +34,77 @@ class HistoryViewModelTest {
         premiumManager = mockk(relaxed = true)
     }
 
-    private fun createViewModel() = HistoryViewModel(waterRepository, settingsRepository, premiumManager)
+    private val today = LocalDate.of(2026, 8, 20)
 
-    private fun dailyTotals(days: Int) = (1..days).map { DailyTotalRow("2026-08-$it", 1000 + it) }
+    private fun createViewModel() =
+        HistoryViewModel(waterRepository, settingsRepository, premiumManager, today = { today })
+
+    private fun key(daysAgo: Long) = today.minusDays(daysAgo).toString()
+
+    /** Consecutive logged days ending today, newest first (as the DAO returns them). */
+    private fun dailyTotals(days: Int) = (0 until days).map { DailyTotalRow(key(it.toLong()), 1000 + it) }
+
+    @Test
+    fun `days with no entries between logged days appear as zero`() = runTest {
+        // Logged on "day 1" (3 days ago) and "day 4" (today); days 2 and 3 are missing.
+        every { waterRepository.observeDailyTotals(30) } returns
+            flowOf(listOf(DailyTotalRow(key(0), 1500), DailyTotalRow(key(3), 900)))
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState(isPremium = true))
+
+        createViewModel().uiState.test {
+            assertEquals(
+                listOf(
+                    DailyTotalRow(key(0), 1500),
+                    DailyTotalRow(key(1), 0),
+                    DailyTotalRow(key(2), 0),
+                    DailyTotalRow(key(3), 900)
+                ),
+                awaitItem().dailyTotals
+            )
+        }
+    }
+
+    @Test
+    fun `today appears with zero before the first log of the day`() = runTest {
+        every { waterRepository.observeDailyTotals(30) } returns flowOf(listOf(DailyTotalRow(key(1), 800)))
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState(isPremium = false))
+
+        createViewModel().uiState.test {
+            assertEquals(
+                listOf(DailyTotalRow(key(0), 0), DailyTotalRow(key(1), 800)),
+                awaitItem().dailyTotals
+            )
+        }
+    }
+
+    @Test
+    fun `free tier shows last calendar days and flags older logged data`() = runTest {
+        every { waterRepository.observeDailyTotals(30) } returns
+            flowOf(listOf(DailyTotalRow(key(0), 1000), DailyTotalRow(key(10), 1200)))
+        every { settingsRepository.settings } returns flowOf(AppSettings())
+        every { premiumManager.premiumState } returns flowOf(PremiumState(isPremium = false))
+
+        createViewModel().uiState.test {
+            val loaded = awaitItem()
+            assertEquals((0 until FREE_HISTORY_DAYS).map { key(it.toLong()) }, loaded.dailyTotals.map { it.dayKey })
+            assertEquals(listOf(1000) + List(FREE_HISTORY_DAYS - 1) { 0 }, loaded.dailyTotals.map { it.totalMl })
+            assertEquals(true, loaded.hasMoreHistory)
+        }
+    }
+
+    @Test
+    fun `history is capped at 30 calendar days`() {
+        val filled = fillMissingDays(listOf(DailyTotalRow(key(0), 1), DailyTotalRow(key(45), 2)), today)
+        assertEquals(30, filled.size)
+        assertEquals(key(29), filled.last().dayKey)
+    }
+
+    @Test
+    fun `no history yields no rows`() {
+        assertEquals(emptyList<DailyTotalRow>(), fillMissingDays(emptyList(), today))
+    }
 
     @Test
     fun `initial state is default before any collector subscribes`() = runTest {
