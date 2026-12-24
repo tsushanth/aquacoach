@@ -18,6 +18,12 @@ internal fun buildReminderMessage(todayTotalMl: Int, goalMl: Int, unit: Measurem
     return "You're at $current of $goal today. $remaining to go — take a sip!"
 }
 
+/** True when a drink was logged less than [intervalMinutes] before [nowMillis]. */
+internal fun shouldSkipForRecentDrink(lastMillis: Long?, nowMillis: Long, intervalMinutes: Int): Boolean {
+    if (lastMillis == null) return false
+    return nowMillis - lastMillis < intervalMinutes * 60_000L
+}
+
 class ReminderWorker(
     context: Context,
     params: WorkerParameters
@@ -37,6 +43,11 @@ class ReminderWorker(
         val waterRepository = WaterRepository(AppDatabase.getInstance(applicationContext).waterEntryDao())
         val todayTotal = waterRepository.todayTotalMl()
         if (todayTotal >= settings.dailyGoalMl) return Result.success()
+
+        val lastMillis = waterRepository.lastEntryTimestampToday()
+        if (shouldSkipForRecentDrink(lastMillis, System.currentTimeMillis(), settings.reminderIntervalMinutes)) {
+            return Result.success()
+        }
 
         val message = buildReminderMessage(todayTotal, settings.dailyGoalMl, settings.unit)
         NotificationHelper.showReminderNotification(applicationContext, message)

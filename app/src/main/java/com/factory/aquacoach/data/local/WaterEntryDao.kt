@@ -17,6 +17,9 @@ interface WaterEntryDao {
     @Query("SELECT * FROM water_entries WHERE dayKey = :dayKey ORDER BY timestampEpochMillis DESC")
     fun observeEntriesForDay(dayKey: String): Flow<List<WaterEntryEntity>>
 
+    @Query("SELECT MAX(timestampEpochMillis) FROM water_entries WHERE dayKey = :dayKey")
+    suspend fun latestTimestampForDay(dayKey: String): Long?
+
     @Query("SELECT dayKey, SUM(amountMl) AS totalMl FROM water_entries GROUP BY dayKey ORDER BY dayKey DESC LIMIT :limit")
     fun observeDailyTotals(limit: Int): Flow<List<DailyTotalRow>>
 }
