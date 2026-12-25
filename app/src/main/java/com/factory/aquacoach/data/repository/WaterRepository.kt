@@ -22,6 +22,12 @@ class WaterRepository(private val dao: WaterEntryDao) {
         return dao.observeEntriesForDay(dayKey).map { entries -> entries.sumOf { it.amountMl } }.first()
     }
 
+    /** Timestamp of the most recent entry logged today, or null if nothing was logged today. */
+    suspend fun lastEntryTimestampToday(): Long? {
+        val dayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        return dao.latestTimestampForDay(dayKey)
+    }
+
     suspend fun addEntry(amountMl: Int) {
         val now = System.currentTimeMillis()
         val dayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
