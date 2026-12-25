@@ -15,13 +15,14 @@ class RecentDrinkSkipTest {
     }
 
     @Test
-    fun drinkWithinInterval_skips() {
+    fun drinkWithinHalfInterval_skips() {
         assertTrue(shouldSkipForRecentDrink(now - 5 * minute, now, 90))
-        assertTrue(shouldSkipForRecentDrink(now - 89 * minute, now, 90))
+        assertTrue(shouldSkipForRecentDrink(now - 44 * minute, now, 90))
     }
 
     @Test
-    fun drinkExactlyOneIntervalAgo_doesNotSkip() {
+    fun drinkBetweenHalfAndFullInterval_doesNotSkip() {
+        assertFalse(shouldSkipForRecentDrink(now - 89 * minute, now, 90))
         assertFalse(shouldSkipForRecentDrink(now - 90 * minute, now, 90))
     }
 
