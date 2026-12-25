@@ -18,10 +18,16 @@ internal fun buildReminderMessage(todayTotalMl: Int, goalMl: Int, unit: Measurem
     return "You're at $current of $goal today. $remaining to go — take a sip!"
 }
 
-/** True when a drink was logged less than [intervalMinutes] before [nowMillis]. */
+/**
+ * True when a drink was logged less than half of [intervalMinutes] before [nowMillis].
+ *
+ * The window is half the interval rather than the full interval: a drink logged shortly
+ * after a reminder would otherwise always fall inside the window at the next periodic run
+ * (about one interval later), skipping it and doubling the wait.
+ */
 internal fun shouldSkipForRecentDrink(lastMillis: Long?, nowMillis: Long, intervalMinutes: Int): Boolean {
     if (lastMillis == null) return false
-    return nowMillis - lastMillis < intervalMinutes * 60_000L
+    return nowMillis - lastMillis < intervalMinutes * 60_000L / 2
 }
 
 class ReminderWorker(
