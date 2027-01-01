@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -89,6 +90,23 @@ class WaterEntryDaoTest {
         val entries = dao.observeEntriesForDay("2026-08-29").first()
         assertEquals(1, entries.size)
         assertEquals(keepId, entries[0].id)
+    }
+
+    @Test
+    fun latestTimestampForDay_returnsMaxTimestampForThatDayOnly() = runTest {
+        dao.insert(WaterEntryEntity(amountMl = 100, timestampEpochMillis = 1_000L, dayKey = "2026-08-29"))
+        dao.insert(WaterEntryEntity(amountMl = 200, timestampEpochMillis = 3_000L, dayKey = "2026-08-29"))
+        dao.insert(WaterEntryEntity(amountMl = 300, timestampEpochMillis = 2_000L, dayKey = "2026-08-29"))
+        dao.insert(WaterEntryEntity(amountMl = 400, timestampEpochMillis = 9_000L, dayKey = "2026-08-30"))
+
+        assertEquals(3_000L, dao.latestTimestampForDay("2026-08-29"))
+    }
+
+    @Test
+    fun latestTimestampForDay_returnsNullWhenNoEntries() = runTest {
+        dao.insert(WaterEntryEntity(amountMl = 100, timestampEpochMillis = 1_000L, dayKey = "2026-08-28"))
+
+        assertNull(dao.latestTimestampForDay("2026-08-29"))
     }
 
     @Test

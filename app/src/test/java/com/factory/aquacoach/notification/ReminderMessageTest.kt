@@ -3,6 +3,7 @@ package com.factory.aquacoach.notification
 import com.factory.aquacoach.data.preferences.MeasurementUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReminderMessageTest {
@@ -23,5 +24,30 @@ class ReminderMessageTest {
             message
         )
         assertFalse(message.contains("ml"))
+    }
+
+    private val minute = 60_000L
+    private val now = 1_000_000_000L
+
+    @Test
+    fun noDrinkTodayDoesNotSkip() {
+        assertFalse(shouldSkipForRecentDrink(null, now, 90))
+    }
+
+    @Test
+    fun drinkWellInsideHalfIntervalSkips() {
+        assertTrue(shouldSkipForRecentDrink(now - 10 * minute, now, 90))
+    }
+
+    @Test
+    fun drinkJustAfterPreviousReminderDoesNotSkipNextOne() {
+        // Reminder at T, drink at T+5min, next run at about T+90min.
+        assertFalse(shouldSkipForRecentDrink(now - 85 * minute, now, 90))
+    }
+
+    @Test
+    fun drinkExactlyHalfIntervalAgoDoesNotSkip() {
+        assertFalse(shouldSkipForRecentDrink(now - 45 * minute, now, 90))
+        assertTrue(shouldSkipForRecentDrink(now - 45 * minute + 1, now, 90))
     }
 }
