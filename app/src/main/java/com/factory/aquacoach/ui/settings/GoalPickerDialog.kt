@@ -32,7 +32,12 @@ fun GoalPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
 ) {
-    var sliderValue by remember { mutableStateOf(currentMl.toFloat()) }
+    val isOz = unit == MeasurementUnit.OZ
+    // In oz mode the slider runs in whole ounces (2 oz steps); in ml mode it runs in ml.
+    var sliderValue by remember(unit) {
+        mutableStateOf(if (isOz) UnitFormat.roundGoalOz(currentMl).toFloat() else currentMl.toFloat())
+    }
+    val selectedMl = if (isOz) UnitFormat.ozToMl(sliderValue.roundToInt().toFloat()) else sliderValue.roundToInt()
     val haptics = LocalHapticFeedback.current
 
     AlertDialog(
@@ -40,16 +45,24 @@ fun GoalPickerDialog(
         title = { Text("Daily goal") },
         text = {
             Column {
-                Text(UnitFormat.display(sliderValue.roundToInt(), unit), style = MaterialTheme.typography.headlineSmall)
+                Text(UnitFormat.display(selectedMl, unit), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(16.dp))
                 Slider(
                     value = sliderValue,
                     onValueChange = { sliderValue = it },
                     onValueChangeFinished = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    valueRange = 500f..5000f,
-                    steps = 44,
+                    valueRange = if (isOz) {
+                        UnitFormat.GOAL_OZ_MIN.toFloat()..UnitFormat.GOAL_OZ_MAX.toFloat()
+                    } else {
+                        500f..5000f
+                    },
+                    steps = if (isOz) {
+                        (UnitFormat.GOAL_OZ_MAX - UnitFormat.GOAL_OZ_MIN) / UnitFormat.GOAL_OZ_STEP - 1
+                    } else {
+                        44
+                    },
                     modifier = Modifier.semantics {
-                        contentDescription = "Daily goal, ${UnitFormat.display(sliderValue.roundToInt(), unit)}"
+                        contentDescription = "Daily goal, ${UnitFormat.display(selectedMl, unit)}"
                     }
                 )
             }
@@ -57,7 +70,7 @@ fun GoalPickerDialog(
         confirmButton = {
             TextButton(onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onConfirm(sliderValue.roundToInt())
+                onConfirm(selectedMl)
             }) { Text("Save") }
         },
         dismissButton = {
