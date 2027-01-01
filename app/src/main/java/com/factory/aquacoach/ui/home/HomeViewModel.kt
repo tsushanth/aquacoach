@@ -81,6 +81,21 @@ class HomeViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
+    /** True while reminders are on and the one-time notification prompt has not been answered. */
+    val notificationPromptPending: StateFlow<Boolean> = combine(
+        settingsRepository.settings,
+        settingsRepository.notificationPromptShown
+    ) { settings, shown -> settings.remindersEnabled && !shown }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** Records the answer so the prompt never shows again; a denial turns reminders off. */
+    fun onNotificationPromptAnswered(granted: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setNotificationPromptShown(true)
+            if (!granted) settingsRepository.setRemindersEnabled(false)
+        }
+    }
+
     /** Re-reads the current date; call on resume so sleep or time zone changes are picked up. */
     fun refreshDay() {
         _currentDay.value = today()

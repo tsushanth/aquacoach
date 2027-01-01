@@ -103,6 +103,36 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `notification prompt is pending until answered and denial turns reminders off`() = runTest {
+        every { settingsRepository.settings } returns flowOf(AppSettings(remindersEnabled = true))
+        every { settingsRepository.notificationPromptShown } returns flowOf(false)
+        val viewModel = createViewModel()
+
+        viewModel.notificationPromptPending.test {
+            var pending = awaitItem()
+            while (!pending) pending = awaitItem()
+            assertEquals(true, pending)
+        }
+
+        viewModel.onNotificationPromptAnswered(granted = false)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { settingsRepository.setNotificationPromptShown(true) }
+        coVerify(exactly = 1) { settingsRepository.setRemindersEnabled(false) }
+    }
+
+    @Test
+    fun `granting the notification prompt keeps reminders on`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onNotificationPromptAnswered(granted = true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { settingsRepository.setNotificationPromptShown(true) }
+        coVerify(exactly = 0) { settingsRepository.setRemindersEnabled(any()) }
+    }
+
+    @Test
     fun `addWater delegates to repository with given amount`() = runTest {
         every { waterRepository.observeEntriesForDay(any()) } returns flowOf(emptyList())
         every { settingsRepository.settings } returns flowOf(AppSettings())

@@ -20,6 +20,16 @@ class SettingsRepository(private val context: Context) {
         val REMINDER_INTERVAL_MIN = intPreferencesKey("reminder_interval_min")
         val QUIET_START_HOUR = intPreferencesKey("quiet_start_hour")
         val QUIET_END_HOUR = intPreferencesKey("quiet_end_hour")
+        val NOTIFICATION_PROMPT_SHOWN = booleanPreferencesKey("notification_prompt_shown")
+    }
+
+    /** True once the user has answered the one-time notification prompt on Home. */
+    val notificationPromptShown: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.NOTIFICATION_PROMPT_SHOWN] ?: false
+    }
+
+    suspend fun setNotificationPromptShown(shown: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIFICATION_PROMPT_SHOWN] = shown }
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
