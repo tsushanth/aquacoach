@@ -53,8 +53,6 @@ import com.factory.aquacoach.ui.components.UnitFormat
 import com.factory.aquacoach.ui.components.WaterProgressRing
 import kotlinx.coroutines.flow.collectLatest
 
-private val QUICK_ADD_AMOUNTS_ML = listOf(100, 250, 350, 500)
-
 @Composable
 fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -141,7 +139,7 @@ fun HomeScreen(viewModel: HomeViewModel, onUpgradeRequired: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QUICK_ADD_AMOUNTS_ML.forEach { amount ->
+            UnitFormat.quickAddAmountsMl(uiState.unit).forEach { amount ->
                 QuickAddButton(
                     amountMl = amount,
                     unit = uiState.unit,
